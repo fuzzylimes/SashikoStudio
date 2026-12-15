@@ -59,9 +59,18 @@ Cloudflare Pages as-is.
 
 - **CI** (`.github/workflows/ci.yml`): every push to `main` and every pull request runs lint,
   tests and a production build.
-- **Release** (`.github/workflows/release.yml`): pushing a `v*` tag builds the site and publishes
-  a GitHub release with the built site attached as a zip. The tag must match the `version` in
-  `package.json`; 0.x versions are marked as pre-releases.
+- **Release** (`.github/workflows/release.yml`): pushing a `v*` tag builds the site, publishes a
+  GitHub release with the built site attached as a zip, and deploys it to GitHub Pages. The tag
+  must match the `version` in `package.json`; 0.x versions are marked as pre-releases. It can also
+  be run by hand from the Actions tab to redeploy the site without a release.
+
+One-time GitHub setup for Pages:
+
+1. **Settings → Pages → Build and deployment → Source:** choose **GitHub Actions**.
+2. **Settings → Environments → github-pages → Deployment branches and tags:** add a tag rule `v*`
+   (by default only the default branch may deploy, which blocks tag deployments).
+
+The site is then served at `https://<user>.github.io/<repo>/`.
 
 ```bash
 npm version 0.0.2 --no-git-tag-version   # bump package.json (+ lockfile)

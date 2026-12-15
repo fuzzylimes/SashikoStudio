@@ -1,17 +1,26 @@
 name: Release
 
-# Push a version tag (e.g. `git tag v0.0.1 && git push origin v0.0.1`) to build the site and
-# publish it as a GitHub release with the built files attached.
+# Push a version tag (e.g. `git tag v0.0.2 && git push origin v0.0.2`) to build the site, publish a
+# GitHub release with the built files attached, and deploy the site to GitHub Pages.
+#
+# It can also be run by hand from the Actions tab ("Run workflow") to redeploy the site from a
+# branch without making a release.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+# Never run two deployments at once.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
-  release:
-    name: Build and publish release
+  build:
+    name: Test and build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -22,6 +31,7 @@ jobs:
           cache: npm
 
       - name: Check the tag matches package.json
+        if: github.ref_type == 'tag'
         run: |
           pkg="v$(node -p "require('./package.json').version")"
           if [ "$pkg" != "$GITHUB_REF_NAME" ]; then
@@ -34,14 +44,40 @@ jobs:
       - run: npm test
       - run: npm run build
 
-      - name: Package the site
+      - name: Package the site for the release
+        if: github.ref_type == 'tag'
         run: |
           cd dist
           zip -r "../sashiko-studio-${GITHUB_REF_NAME}.zip" .
 
+      - name: Keep the zip for the release job
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-zip
+          path: sashiko-studio-${{ github.ref_name }}.zip
+
+      - name: Upload the site for GitHub Pages
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  release:
+    name: Publish GitHub release
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-zip
+
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           # 0.x versions and tags like v1.0.0-beta.1 are marked as pre-releases.
           prerelease=""
@@ -52,3 +88,17 @@ jobs:
             --title "Sashiko Studio $GITHUB_REF_NAME" \
             --generate-notes \
             $prerelease
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

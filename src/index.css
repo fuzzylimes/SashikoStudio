@@ -236,9 +236,8 @@ select {
   fill: none;
 }
 .dc-dots {
-  stroke: #c3baa6;
-  stroke-width: 3;
-  stroke-linecap: round;
+  fill: #c3baa6;
+  stroke: none;
 }
 .dc-tile {
   fill: none;

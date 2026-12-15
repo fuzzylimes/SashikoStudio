@@ -107,6 +107,16 @@ export function DesignCanvas({ doc, tool, onAdd, onTrim }: Props) {
 
   const pxToUnits = (px: number) => px / pxPerUnit;
 
+  // Snap dots are drawn as small filled circles sized in grid units. Zero-length stroked
+  // subpaths with round caps and non-scaling-stroke are drawn far too large by iPad Safari,
+  // which covered the whole canvas whenever ½, ⅓ or ¼ snapping was on.
+  const dotsPath = useMemo(() => {
+    const r = 1.5 / pxPerUnit;
+    return gridGeo.dots
+      .map((p) => `M${p.x - r} ${p.y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`)
+      .join('');
+  }, [gridGeo, pxPerUnit]);
+
   /**
    * Erasing removes only the stretch of the line under the pencil, between the nearest crossings
    * with other lines (including the faded repeats) on either side.
@@ -290,11 +300,7 @@ export function DesignCanvas({ doc, tool, onAdd, onTrim }: Props) {
         <rect x={0} y={0} width={w} height={h} className="dc-tile-bg" />
         <path d={segPath(gridGeo.guides)} className="dc-guide" vectorEffect="non-scaling-stroke" />
         <path d={segPath(gridGeo.major)} className="dc-grid" vectorEffect="non-scaling-stroke" />
-        <path
-          d={gridGeo.dots.map((p) => `M${p.x} ${p.y}h0`).join('')}
-          className="dc-dots"
-          vectorEffect="non-scaling-stroke"
-        />
+        <path d={dotsPath} className="dc-dots" />
         {ghosts.map((g) => (
           <path key={g.key} d={shapesPath} transform={g.m} className="dc-ghost" vectorEffect="non-scaling-stroke" />
         ))}

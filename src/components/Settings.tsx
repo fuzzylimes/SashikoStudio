@@ -174,6 +174,12 @@ export function TemplateSettingsPanel({
       <Row label="Thickness">
         <Slider value={t.thickness} min={0.6} max={4} step={0.1} unit="mm" onChange={(thickness) => set({ thickness })} format={(v) => round(v, 1)} />
       </Row>
+      <Row label="Nozzle width" hint="Your printer's nozzle; thinner walls are flagged">
+        <Slider value={t.nozzle} min={0.2} max={1.2} step={0.05} unit="mm" onChange={(nozzle) => set({ nozzle })} format={(v) => round(v)} />
+      </Row>
+      <Row label="Save plastic" hint="Cut out solid areas 1 cm or more from any line">
+        <Toggle value={t.removeExcess} onChange={(removeExcess) => set({ removeExcess })} label="Remove excess plastic" />
+      </Row>
     </div>
   );
 }

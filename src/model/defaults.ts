@@ -50,6 +50,8 @@ export const defaultTemplate = (): TemplateSettings => ({
   slotWidth: 1.5,
   bridgeWidth: 2,
   maxSpan: 25,
+  nozzle: 0.4,
+  removeExcess: true,
 });
 
 export function newDoc(partial: Partial<DesignDoc> = {}): DesignDoc {

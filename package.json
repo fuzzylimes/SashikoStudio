@@ -1,7 +1,7 @@
 {
   "name": "sashiko-studio",
   "private": true,
-  "version": "0.0.3",
+  "version": "0.0.4",
   "description": "Design sashiko stitch patterns and export 3D-printable tracing templates.",
   "type": "module",
   "engines": {

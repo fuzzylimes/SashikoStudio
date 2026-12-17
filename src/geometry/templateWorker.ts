@@ -21,9 +21,13 @@ self.onmessage = async (e: MessageEvent<BuildRequest>) => {
       result: {
         platePath: polysToPath(r.platePolys),
         islandPath: polysToPath(r.islandPolys),
+        thinPath: polysToPath(r.thinPolys),
         slotCount: r.slotCount,
         islandCount: r.islandCount,
         specksRemoved: r.specksRemoved,
+        thinCount: r.thinCount,
+        cutoutCount: r.cutoutCount,
+        cutoutArea: r.cutoutArea,
         triangles: r.triangles,
         vertices: r.vertices,
         indices: r.indices,

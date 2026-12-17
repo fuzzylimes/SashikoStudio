@@ -13,6 +13,15 @@ export interface TemplateResult {
   islandCount: number;
   /** Tiny loose specks that were removed automatically. */
   specksRemoved: number;
+  /**
+   * Pieces held on only by walls thinner than the nozzle (mm, y down). The slicer drops those
+   * walls, so these come loose in the print even though the model itself is in one piece.
+   */
+  thinPolys: Pt[][];
+  thinCount: number;
+  /** Solid areas cut out to save plastic: how many, and their total area (mm²). */
+  cutoutCount: number;
+  cutoutArea: number;
   triangles: number;
   /** Binary-ready mesh: xyz per vertex, 3 indices per triangle. */
   vertices: Float32Array;
@@ -21,6 +30,20 @@ export interface TemplateResult {
 
 /** Pieces smaller than this (mm²) just become part of the hole. */
 const SPECK_AREA = 4;
+
+/** Solid areas at least this far from every line, and from the border, may be cut out (mm). */
+export const EXCESS_CLEARANCE = 10;
+/** Cut-outs smaller than this are left solid (mm²). */
+export const EXCESS_MIN_AREA = 100;
+/** Cut-outs, and the walls between them, are at least twice this wide (mm). */
+const EXCESS_ROUND = 2;
+/**
+ * Ribs left across a cut-out that would otherwise surround (and set loose) a patch of solid
+ * plate. Every such patch is at least 2 × (EXCESS_CLEARANCE − EXCESS_ROUND) = 16 mm across and
+ * the gaps between ribs are only 12 mm, so a rib always reaches it.
+ */
+const RIB_PITCH = 16;
+const RIB_WIDTH = 4;
 
 /** Closed outline of a slot of half-width r around centre-line `cl`, with round ends. */
 export function strokePolygon(cl: Pt[], r: number, capSegs = 8): Pt[] {
@@ -106,14 +129,18 @@ function signedArea(poly: [number, number][]): number {
   return a / 2;
 }
 
+/** The design's lines as they fall inside the template's border, in template mm (y down, centred). */
+export function templatePaths(doc: DesignDoc): Pt[][] {
+  const inner = doc.template.size / 2 - doc.template.border;
+  return buildWorldPaths(doc, { x0: -inner, y0: -inner, x1: inner, y1: inner });
+}
+
 /**
  * Slot centre-lines for a design, in template mm (y down, centred). Shared by the template
  * generator and anything that wants to preview the slots without Manifold.
  */
-export function templateSlots(doc: DesignDoc): Pt[][] {
+export function templateSlots(doc: DesignDoc, paths = templatePaths(doc)): Pt[][] {
   const t = doc.template;
-  const inner = t.size / 2 - t.border;
-  const paths = buildWorldPaths(doc, { x0: -inner, y0: -inner, x1: inner, y1: inner });
   const infos = analyzePaths(paths);
   return computeSlots(infos, {
     style: t.style,
@@ -133,7 +160,8 @@ export function generateTemplate(doc: DesignDoc, wasm: ManifoldToplevel, withMes
   const { CrossSection } = wasm;
   const t = doc.template;
   const inner = t.size / 2 - t.border;
-  const slots = templateSlots(doc);
+  const paths = templatePaths(doc);
+  const slots = templateSlots(doc, paths);
   const r = t.slotWidth / 2;
 
   // Model space is y-up; flip from screen space.
@@ -160,6 +188,17 @@ export function generateTemplate(doc: DesignDoc, wasm: ManifoldToplevel, withMes
       plate = keep(plate.subtract(clipped));
     }
 
+    let cutoutCount = 0;
+    let cutoutArea = 0;
+    if (t.removeExcess && polys.length) {
+      const holes = excessCutouts(paths, inner, wasm, keep);
+      if (holes) {
+        cutoutCount = holes.decompose().map(keep).length;
+        cutoutArea = holes.area();
+        plate = keep(plate.subtract(holes));
+      }
+    }
+
     const parts = plate.decompose().map(keep);
     parts.sort((a, b) => b.area() - a.area());
     const main = parts[0];
@@ -170,6 +209,7 @@ export function generateTemplate(doc: DesignDoc, wasm: ManifoldToplevel, withMes
       else islands.push(p);
     }
     const final = islands.length ? keep(CrossSection.union([main, ...islands])) : main;
+    const thin = thinlyHeld(main, t.nozzle, keep);
 
     let vertices = new Float32Array(0);
     let indices = new Uint32Array(0);
@@ -194,6 +234,10 @@ export function generateTemplate(doc: DesignDoc, wasm: ManifoldToplevel, withMes
       slotCount: polys.length,
       islandCount: islands.length,
       specksRemoved: specks,
+      thinPolys: thin.flatMap(toScreen),
+      thinCount: thin.length,
+      cutoutCount,
+      cutoutArea,
       triangles: indices.length / 3,
       vertices,
       indices,
@@ -207,4 +251,83 @@ export function generateTemplate(doc: DesignDoc, wasm: ManifoldToplevel, withMes
       }
     }
   }
+}
+
+type Keep = <T extends { delete(): void }>(o: T) => T;
+
+/** Round-cornered offset in, then out (morphological opening): removes anything thinner than 2·d. */
+function opening(cs: CS, d: number, keep: Keep): CS {
+  return keep(keep(cs.offset(-d, 'Round')).offset(d, 'Round'));
+}
+
+/**
+ * Pieces of the plate that hang on only by walls narrower than the nozzle. A slicer can't lay
+ * down a wall thinner than its nozzle and simply leaves it out, so these come loose in the print.
+ * Found by shrinking the plate by half the nozzle width and growing it back: thin walls vanish,
+ * and whatever ends up separated from the main plate is what would fall out.
+ */
+export function thinlyHeld(main: CS, nozzle: number, keep: Keep): CS[] {
+  if (!(nozzle > 0)) return [];
+  const parts = opening(main, nozzle / 2, keep).decompose().map(keep);
+  parts.sort((a, b) => b.area() - a.area());
+  return parts.slice(1).filter((p) => p.area() >= SPECK_AREA);
+}
+
+/**
+ * Cut-outs for solid areas that are at least EXCESS_CLEARANCE from every line and from the
+ * inside edge of the border, at least EXCESS_MIN_AREA each, in model space (y up). Null if none.
+ */
+function excessCutouts(paths: Pt[][], inner: number, wasm: ManifoldToplevel, keep: Keep): CS | null {
+  const { CrossSection } = wasm;
+  const half = inner - EXCESS_CLEARANCE;
+  if (half <= 0) return null;
+
+  // Thin outlines of every line, grown out to the clearance distance.
+  const LINE_R = 0.05;
+  const strokes: [number, number][][] = [];
+  for (const path of paths) {
+    const poly = strokePolygon(path, LINE_R, 2).map((p) => [p.x, -p.y] as [number, number]);
+    if (poly.length < 3) continue;
+    if (signedArea(poly) < 0) poly.reverse();
+    strokes.push(poly);
+  }
+  if (!strokes.length) return null;
+  const nearLines = keep(keep(new CrossSection(strokes)).offset(EXCESS_CLEARANCE - LINE_R, 'Round'));
+
+  const area = keep(CrossSection.square([half * 2, half * 2], true));
+  let free = keep(area.subtract(nearLines));
+  // Merge cut-outs that only a thin wall would separate, then drop thin slivers of cut-out.
+  free = keep(keep(free.offset(EXCESS_ROUND, 'Round')).offset(-EXCESS_ROUND, 'Round'));
+  free = keep(free.intersect(area));
+  free = opening(free, EXCESS_ROUND, keep);
+
+  let ribs: CS | null = null;
+  const out: CS[] = [];
+  for (const region of free.decompose().map(keep)) {
+    if (region.area() < EXCESS_MIN_AREA) continue;
+    if (region.numContour() === 1) {
+      out.push(region);
+      continue;
+    }
+    // This cut-out would surround solid plate and set it loose: leave ribs across it.
+    ribs ??= keep(ribLattice(half, wasm));
+    const ribbed = opening(keep(region.subtract(ribs)), EXCESS_ROUND, keep);
+    for (const piece of ribbed.decompose().map(keep)) {
+      if (piece.area() >= EXCESS_MIN_AREA && piece.numContour() === 1) out.push(piece);
+    }
+  }
+  return out.length ? keep(CrossSection.union(out)) : null;
+}
+
+/** A square grid of ribs covering [-half, half]², lined up with the plate centre. */
+function ribLattice(half: number, wasm: ManifoldToplevel): CS {
+  const w = RIB_WIDTH / 2;
+  const n = Math.ceil(half / RIB_PITCH);
+  const rects: [number, number][][] = [];
+  for (let k = -n; k <= n; k++) {
+    const c = k * RIB_PITCH;
+    rects.push([[-half, c - w], [half, c - w], [half, c + w], [-half, c + w]]);
+    rects.push([[c - w, -half], [c + w, -half], [c + w, half], [c - w, half]]);
+  }
+  return new wasm.CrossSection(rects);
 }

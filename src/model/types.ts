@@ -97,6 +97,10 @@ export interface TemplateSettings {
   bridgeWidth: number;
   /** Longest unbroken slot before a bridge is added (bridged style), mm. */
   maxSpan: number;
+  /** Printer nozzle width, mm. Pieces held on only by walls thinner than this are flagged. */
+  nozzle: number;
+  /** Cut out large solid areas that are well away from every line, to save plastic. */
+  removeExcess: boolean;
 }
 
 export interface DesignDoc {

@@ -114,6 +114,14 @@ export default function App() {
       ) {
         return;
       }
+      if (
+        result.thinCount > 0 &&
+        !confirm(
+          `${result.thinCount} piece(s) of this template are held on only by walls thinner than your ${doc.template.nozzle} mm nozzle, so they will likely fall out when printed (shown in red on the Template tab). Export anyway?`,
+        )
+      ) {
+        return;
+      }
       const stl = toBinarySTL(result.vertices, result.indices, `Sashiko template: ${doc.name}`);
       downloadBlob(stl, `${safeFilename(doc.name)}-template.stl`, 'model/stl');
     } catch (e) {

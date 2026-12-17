@@ -94,6 +94,7 @@ export function TemplateView({ doc, onExport, exporting }: Props) {
             />
             <path d={info.platePath} fillRule="evenodd" className="tv-plate" />
             <path d={info.islandPath} fillRule="evenodd" className="tv-island" />
+            <path d={info.thinPath} fillRule="evenodd" className="tv-island" />
           </>
         )}
       </svg>
@@ -110,11 +111,25 @@ export function TemplateView({ doc, onExport, exporting }: Props) {
           <>
             <span>
               {t.size} × {t.size} × {t.thickness} mm · {info.slotCount} slots ({t.slotWidth} mm wide)
+              {info.cutoutCount > 0 &&
+                ` · ${info.cutoutCount} cut-out${info.cutoutCount > 1 ? 's' : ''} save ${Math.round(
+                  (100 * info.cutoutArea) / (t.size * t.size),
+                )}% plastic`}
             </span>
             {info.islandCount > 0 && (
               <span className="warn">
                 ⚠ {info.islandCount} piece{info.islandCount > 1 ? 's' : ''} (red) would fall out. Try the
                 bridged style, wider bridges or a shorter max slot length.
+              </span>
+            )}
+            {info.thinCount > 0 && (
+              <span className="warn">
+                ⚠ {info.thinCount} piece{info.thinCount > 1 ? 's' : ''} (red) {info.thinCount > 1 ? 'are' : 'is'} held
+                on only by walls thinner than your {t.nozzle} mm nozzle, so the slicer will drop those walls and{' '}
+                {info.thinCount > 1 ? 'they' : 'it'} will fall out.{' '}
+                {t.style === 'bridged'
+                  ? 'Try a wider bridge width or narrower slots.'
+                  : 'Try a longer gap between stitches or narrower slots.'}
               </span>
             )}
             {info.slotCount === 0 && <span>Draw some lines to see them cut into the template.</span>}

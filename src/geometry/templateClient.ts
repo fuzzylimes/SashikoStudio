@@ -4,9 +4,14 @@ import type { DesignDoc } from '../model/types';
 export interface BuiltTemplate {
   platePath: string;
   islandPath: string;
+  /** Pieces held on only by walls thinner than the nozzle. */
+  thinPath: string;
   slotCount: number;
   islandCount: number;
   specksRemoved: number;
+  thinCount: number;
+  cutoutCount: number;
+  cutoutArea: number;
   triangles: number;
   /** Empty unless built with a mesh (for export). */
   vertices: Float32Array;

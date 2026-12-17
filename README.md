@@ -17,7 +17,12 @@ tracing templates.
     along long lines so no piece falls out.
   - *Dashed*: each stitch is its own slot.
 
-  Any piece that would still fall out is shown in red, and you're warned before exporting.
+  Any piece that would still fall out is shown in red, and you're warned before exporting. That
+  includes pieces held on only by walls thinner than your printer's nozzle (**Nozzle width**,
+  0.4 mm by default), which the slicer would drop; a wider bridge width usually fixes them.
+- **Remove excess plastic** (on by default): solid areas that are at least 1 cm from every line
+  and from the border, and at least 1 cm² in size, are cut out of the plate. If a cut-out would
+  surround part of the plate, 4 mm ribs are left across it so nothing comes loose.
 - **Saving:** designs save automatically in the browser (**My designs**). **Save file** downloads a
   `.sashiko.json` design file that can be opened again later (or on another device).
 - **Export STL:** a binary STL in millimetres, ready for a slicer.
@@ -29,7 +34,7 @@ Requires Node.js 20+.
 ```bash
 npm install
 npm run dev        # http://localhost:5173 (also listens on your local network for iPad testing)
-npm test           # geometry + template tests
+npm test           # vitest: geometry, template and storage tests (src/**/*.test.ts)
 npm run build      # static site in dist/
 ```
 
@@ -48,7 +53,7 @@ Wi-Fi.
 | `src/model/` | Design document types, grid snapping, shape maths, presets, browser storage/files |
 | `src/geometry/layout.ts` | Tiling: places every repeat of the tile, clips to the area |
 | `src/geometry/stitches.ts` | Finds line ends/crossings, lays out stitches and template slots |
-| `src/geometry/template.ts` | Builds the plate with Manifold, detects loose pieces |
+| `src/geometry/template.ts` | Builds the plate with Manifold, cuts out excess plastic, detects loose and thinly held pieces |
 | `src/geometry/stl.ts` | Binary STL writer |
 | `src/components/` | Design canvas, previews, settings, design library |
 
